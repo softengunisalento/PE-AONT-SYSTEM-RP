@@ -1,0 +1,252 @@
+# Unified docker-compose for PE-AONT LIGHT.
+# One node image (built once from ./node) is instantiated 4x with different
+# NODE_ID, port, and DB name. PE-AONT parameters (PEAONT_L/F/K/E) are
+# injected as env vars at startup so changing the configuration is just
+# `PEAONT_E=3 docker compose up` -- no rebuild, no sed.
+
+x-node-base: &node-base
+  image: peaont-light/node:latest
+  restart: unless-stopped
+  environment: &node-env
+    PEAONT_L: "${PEAONT_L:-7}"
+    PEAONT_F: "${PEAONT_F:-2}"
+    PEAONT_K: "${PEAONT_K:-4}"
+    PEAONT_E: "${PEAONT_E:-2}"
+    PEAONT_AES_KEY: "${PEAONT_AES_KEY:-1234567890123456}"
+    PEAONT_IV: "${PEAONT_IV:-1234567890123456}"
+    PEAONT_PEERS: "${PEAONT_PEERS:-http://nodo01:8080/nodo01,http://nodo02:8080/nodo02,http://nodo03:8080/nodo03,http://nodo04:8080/nodo04}"
+    REGISTER_URL: "http://register:8080/register/registro"
+    TIMER_ENABLED: "${TIMER_ENABLED:-true}"
+    TIMER_PERIOD_MS: "${TIMER_PERIOD_MS:-20000}"
+    BOOL_DATA: "${BOOL_DATA:-false}"
+    BENCHMARK_MODE: "${BENCHMARK_MODE:-false}"
+    BENCHMARK_FILE: "${BENCHMARK_FILE:-/benchmark/node_benchmark.csv}"
+    DEBUG_PEAONT: "${DEBUG_PEAONT:-false}"
+  volumes:
+    - ./benchmark/results:/benchmark
+
+services:
+
+  nodo01:
+    <<: *node-base
+    build:
+      context: ./node
+      dockerfile: Dockerfile
+    container_name: nodo01
+    environment:
+      <<: *node-env
+      NODE_ID: "1"
+      PEAONT_NODE_NAME: "nodo01"
+      MONGO_HOST: "nodo01-db"
+      MONGO_DB: "nodo01db"
+    ports:
+      - "${PORT_NODO01:-8081}:8080"
+    depends_on:
+      - nodo01-db
+    networks:
+      - peaont-net
+
+  # nodo02..nodo04 share the image built by nodo01 (depend on it to avoid a
+  # parallel build race on the same image tag).
+  nodo02:
+    <<: *node-base
+    container_name: nodo02
+    environment:
+      <<: *node-env
+      NODE_ID: "2"
+      PEAONT_NODE_NAME: "nodo02"
+      MONGO_HOST: "nodo02-db"
+      MONGO_DB: "nodo02db"
+    ports:
+      - "${PORT_NODO02:-8082}:8080"
+    depends_on:
+      - nodo01
+      - nodo02-db
+    networks:
+      - peaont-net
+
+  nodo03:
+    <<: *node-base
+    container_name: nodo03
+    environment:
+      <<: *node-env
+      NODE_ID: "3"
+      PEAONT_NODE_NAME: "nodo03"
+      MONGO_HOST: "nodo03-db"
+      MONGO_DB: "nodo03db"
+    ports:
+      - "${PORT_NODO03:-8083}:8080"
+    depends_on:
+      - nodo01
+      - nodo03-db
+    networks:
+      - peaont-net
+
+  nodo04:
+    <<: *node-base
+    container_name: nodo04
+    environment:
+      <<: *node-env
+      NODE_ID: "4"
+      PEAONT_NODE_NAME: "nodo04"
+      MONGO_HOST: "nodo04-db"
+      MONGO_DB: "nodo04db"
+    ports:
+      - "${PORT_NODO04:-8084}:8080"
+    depends_on:
+      - nodo01
+      - nodo04-db
+    networks:
+      - peaont-net
+
+  # Extra nodes for k=6 / k=8 sweeps. Enabled only when their profile is
+  # activated, e.g.:
+  #   docker compose --profile k6 up -d
+  # Remember to also set PEAONT_PEERS so the running nodes know the full
+  # peer list -- see .env.k6 and .env.k8 for ready-to-use sets.
+  nodo05:
+    <<: *node-base
+    container_name: nodo05
+    profiles: ["k6", "k8"]
+    environment:
+      <<: *node-env
+      NODE_ID: "5"
+      PEAONT_NODE_NAME: "nodo05"
+      MONGO_HOST: "nodo05-db"
+      MONGO_DB: "nodo05db"
+    ports:
+      - "${PORT_NODO05:-8086}:8080"
+    depends_on:
+      - nodo01
+      - nodo05-db
+    networks:
+      - peaont-net
+
+  nodo06:
+    <<: *node-base
+    container_name: nodo06
+    profiles: ["k6", "k8"]
+    environment:
+      <<: *node-env
+      NODE_ID: "6"
+      PEAONT_NODE_NAME: "nodo06"
+      MONGO_HOST: "nodo06-db"
+      MONGO_DB: "nodo06db"
+    ports:
+      - "${PORT_NODO06:-8087}:8080"
+    depends_on:
+      - nodo01
+      - nodo06-db
+    networks:
+      - peaont-net
+
+  nodo07:
+    <<: *node-base
+    container_name: nodo07
+    profiles: ["k8"]
+    environment:
+      <<: *node-env
+      NODE_ID: "7"
+      PEAONT_NODE_NAME: "nodo07"
+      MONGO_HOST: "nodo07-db"
+      MONGO_DB: "nodo07db"
+    ports:
+      - "${PORT_NODO07:-8088}:8080"
+    depends_on:
+      - nodo01
+      - nodo07-db
+    networks:
+      - peaont-net
+
+  nodo08:
+    <<: *node-base
+    container_name: nodo08
+    profiles: ["k8"]
+    environment:
+      <<: *node-env
+      NODE_ID: "8"
+      PEAONT_NODE_NAME: "nodo08"
+      MONGO_HOST: "nodo08-db"
+      MONGO_DB: "nodo08db"
+    ports:
+      - "${PORT_NODO08:-8089}:8080"
+    depends_on:
+      - nodo01
+      - nodo08-db
+    networks:
+      - peaont-net
+
+  register:
+    image: peaont-light/register:latest
+    build:
+      context: ./register
+      dockerfile: Dockerfile
+    container_name: register
+    restart: unless-stopped
+    environment:
+      MONGO_HOST: "reg-db"
+      MONGO_DB: "regdb"
+      ALLOWED_SUBNET: "${ALLOWED_SUBNET:-172.30.0.0/16}"
+    ports:
+      - "${PORT_REGISTER:-8085}:8080"
+    depends_on:
+      - reg-db
+    networks:
+      - peaont-net
+
+  nodo01-db:
+    image: mongo:5.0
+    container_name: nodo01-db
+    ports: ["${PORT_NODO01_DB:-27018}:27017"]
+    networks: [peaont-net]
+  nodo02-db:
+    image: mongo:5.0
+    container_name: nodo02-db
+    ports: ["${PORT_NODO02_DB:-27019}:27017"]
+    networks: [peaont-net]
+  nodo03-db:
+    image: mongo:5.0
+    container_name: nodo03-db
+    ports: ["${PORT_NODO03_DB:-27020}:27017"]
+    networks: [peaont-net]
+  nodo04-db:
+    image: mongo:5.0
+    container_name: nodo04-db
+    ports: ["${PORT_NODO04_DB:-27021}:27017"]
+    networks: [peaont-net]
+  nodo05-db:
+    image: mongo:5.0
+    container_name: nodo05-db
+    profiles: ["k6", "k8"]
+    ports: ["${PORT_NODO05_DB:-27023}:27017"]
+    networks: [peaont-net]
+  nodo06-db:
+    image: mongo:5.0
+    container_name: nodo06-db
+    profiles: ["k6", "k8"]
+    ports: ["${PORT_NODO06_DB:-27024}:27017"]
+    networks: [peaont-net]
+  nodo07-db:
+    image: mongo:5.0
+    container_name: nodo07-db
+    profiles: ["k8"]
+    ports: ["${PORT_NODO07_DB:-27025}:27017"]
+    networks: [peaont-net]
+  nodo08-db:
+    image: mongo:5.0
+    container_name: nodo08-db
+    profiles: ["k8"]
+    ports: ["${PORT_NODO08_DB:-27026}:27017"]
+    networks: [peaont-net]
+  reg-db:
+    image: mongo:5.0
+    container_name: reg-db
+    ports: ["${PORT_REG_DB:-27022}:27017"]
+    networks: [peaont-net]
+
+networks:
+  peaont-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16

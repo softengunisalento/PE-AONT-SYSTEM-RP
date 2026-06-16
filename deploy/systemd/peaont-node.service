@@ -1,0 +1,36 @@
+[Unit]
+Description=PE-AONT LIGHT data node
+# User-level service: ordering against the system `mongod.service` is not
+# possible from a user unit. We just wait for the network; on boot the
+# Spring Boot client retries MongoDB until it comes up.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/home/pi/peaont/node.env
+WorkingDirectory=/home/pi/peaont
+# JVM flags:
+#   - UnlockDiagnosticVMOptions+UseAES+UseAESIntrinsics: AES intrinsics (already there)
+#   - Xlog:gc*: full GC log with timestamps, uptime and tags → captures every GC
+#     event (kind, duration, heap before/after) for the JVM warm-up / GC pauses
+#     analysis (reviewer R3). The file is overwritten at each restart.
+#   - Xlog:safepoint: safepoint pauses (often co-occur with GC) for completeness.
+#   - +PrintNMTStatistics + NativeMemoryTracking=summary: at JVM exit, dumps the
+#     native memory breakdown (heap, metaspace, threads, code cache, GC, …)
+#     into node.log so we can report the true heap footprint, not just the
+#     OS-level RSS of the java process.
+#   - +HeapDumpOnOutOfMemoryError: safety net during long sweeps on a 4 GB device.
+ExecStart=/usr/bin/java \
+    -XX:+UnlockDiagnosticVMOptions -XX:+UseAES -XX:+UseAESIntrinsics \
+    -Xlog:gc*,safepoint:file=/home/pi/peaont/gc.log:time,uptime,level,tags:filecount=0 \
+    -XX:NativeMemoryTracking=summary -XX:+PrintNMTStatistics \
+    -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/home/pi/peaont/ \
+    -jar /home/pi/peaont/node.jar
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/home/pi/peaont/node.log
+StandardError=append:/home/pi/peaont/node.log
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,54 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ${PEAONT_NODE_NAME:nodo01}
+  data:
+    mongodb:
+      host: ${MONGO_HOST:localhost}
+      port: ${MONGO_PORT:27017}
+      database: ${MONGO_DB:nodedb}
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 100MB
+
+# PE-AONT algorithm parameters. Override at runtime via env vars
+# PEAONT_L, PEAONT_F, PEAONT_K, PEAONT_E (no rebuild required).
+peaont:
+  l: ${PEAONT_L:7}
+  f: ${PEAONT_F:2}
+  k: ${PEAONT_K:4}
+  e: ${PEAONT_E:2}
+  # Fixed 128-bit AES key/IV shared across all nodes for cross-node compatibility.
+  # Production deployments should override these to a per-deployment secret.
+  aes-key: ${PEAONT_AES_KEY:1234567890123456}
+  iv: ${PEAONT_IV:1234567890123456}
+
+# Node identity + peer topology.
+# `name` is the identifier this node uses in its own REST paths (and the path
+# segment peers append when calling it). `peers` is the ordered list of all
+# nodes (including self) -- the index in this list is the position in the
+# distributed BlockDTO array. `register-url` points to the register service.
+node:
+  id: ${NODE_ID:1}
+  name: ${PEAONT_NODE_NAME:nodo01}
+  base-path: /${PEAONT_NODE_NAME:nodo01}
+  peers: ${PEAONT_PEERS:http://nodo01:8080/nodo01,http://nodo02:8080/nodo02,http://nodo03:8080/nodo03,http://nodo04:8080/nodo04}
+  register-url: ${REGISTER_URL:http://register:8080/register/registro}
+  timer:
+    enabled: ${TIMER_ENABLED:true}
+    period-ms: ${TIMER_PERIOD_MS:20000}
+  # When true, `/data/aggiungi` ingests as JSON body; when false, it ingests
+  # as multipart file under `/filedata/aggiungi`. Drives the TimerTask too.
+  json-mode: ${BOOL_DATA:false}
+
+benchmark:
+  enabled: ${BENCHMARK_MODE:false}
+  csv-file: ${BENCHMARK_FILE:/benchmark/node_benchmark.csv}
+  debug: ${DEBUG_PEAONT:false}
+
+logging:
+  level:
+    com.iot.system: INFO

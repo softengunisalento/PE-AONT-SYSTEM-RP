@@ -1,0 +1,27 @@
+[Unit]
+Description=PE-AONT LIGHT register service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/home/pi/peaont/register.env
+WorkingDirectory=/home/pi/peaont
+# JVM flags — same observability as the data nodes:
+#   - UnlockDiagnosticVMOptions: required by +PrintNMTStatistics (diagnostic flag)
+#   - Xlog:gc*+safepoint: full GC + safepoint log into /home/pi/peaont/gc.log
+#   - NativeMemoryTracking=summary + PrintNMTStatistics: native memory dump at exit
+#   - HeapDumpOnOutOfMemoryError: safety net on a 4 GB device
+ExecStart=/usr/bin/java \
+    -XX:+UnlockDiagnosticVMOptions \
+    -Xlog:gc*,safepoint:file=/home/pi/peaont/gc.log:time,uptime,level,tags:filecount=0 \
+    -XX:NativeMemoryTracking=summary -XX:+PrintNMTStatistics \
+    -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/home/pi/peaont/ \
+    -jar /home/pi/peaont/register.jar
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/home/pi/peaont/register.log
+StandardError=append:/home/pi/peaont/register.log
+
+[Install]
+WantedBy=default.target
